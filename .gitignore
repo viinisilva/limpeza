@@ -1,0 +1,11 @@
+# gerados pelo build
+Limpeza.exe
+limpeza.ico
+bin/
+
+# histórico do disco de quem usa
+dados/
+
+# anotações de trabalho
+.superpowers/
+docs/superpowers/

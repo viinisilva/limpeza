@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limpeza</title>
+<link rel="icon" type="image/png" href="/logo.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<aside>
+  <div class="brand"><img src="/logo.png" alt="">Limpeza</div>
+  <nav id="tabs" aria-label="Seções">
+    <button data-tab="home"><span class="icon">&#xE80F;</span><span class="label">Início</span><span class="amount"></span></button>
+    <button data-tab="junk"><span class="icon">&#xE74D;</span><span class="label">Limpar lixo</span><span class="amount"></span></button>
+    <button data-tab="files"><span class="icon">&#xE8A5;</span><span class="label">Arquivos grandes</span><span class="amount"></span></button>
+    <button data-tab="dups"><span class="icon">&#xE8C8;</span><span class="label">Duplicados</span><span class="amount"></span></button>
+    <button data-tab="programs"><span class="icon">&#xE71D;</span><span class="label">Jogos e programas</span><span class="amount"></span></button>
+    <button data-tab="explore"><span class="icon">&#xE8B7;</span><span class="label">Explorar pastas</span><span class="amount"></span></button>
+    <button data-tab="history"><span class="icon">&#xE81C;</span><span class="label">Histórico</span><span class="amount"></span></button>
+  </nav>
+  <div class="foot">
+    <button id="rescan"><span class="icon">&#xE72C;</span><span class="label">Varrer de novo</span></button>
+    <button id="theme"><span class="icon">&#xE793;</span><span class="label">Tema escuro</span></button>
+  </div>
+</aside>
+
+<main>
+  <section id="scanning" class="scanning" hidden>
+    <div id="scan-ring"></div>
+    <h1 id="scan-title">Olhando o seu disco</h1>
+    <p class="sub" id="scan-note">Nada é apagado agora. Costuma levar cerca de um minuto.</p>
+    <p class="current" id="current"></p>
+    <button id="scan-retry" class="button primary" hidden>Tentar de novo</button>
+  </section>
+  <div id="view" hidden></div>
+  <div id="selection" class="selection" hidden>
+    <span id="selected-text"></span>
+    <button id="unselect" class="button">Desmarcar</button>
+    <button id="recycle" class="button primary">Mandar para a Lixeira</button>
+  </div>
+</main>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2>
+  <div id="confirm-body"></div>
+  <form method="dialog">
+    <button value="no" class="button" autofocus>Cancelar</button>
+    <button value="yes" id="confirm-yes" class="button primary"></button>
+  </form>
+</dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="/names.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
