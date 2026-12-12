@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Limpeza
 {
@@ -30,18 +31,64 @@ namespace Limpeza
             return c;
         }
 
+        // Dentro de Roaming ficam logins e configurações; só estas pastas são cache.
+        static readonly Dictionary<string, string[]> RoamingCache = new Dictionary<string, string[]>
+        {
+            { "discord", new[] { "Cache", "Code Cache", "GPUCache" } },
+            { "Code", new[] { "Cache", "Code Cache", "GPUCache", "CachedData", "CachedExtensionVSIXs" } }
+        };
+
+        static string[] Roaming(Env env, string app)
+        {
+            return RoamingCache[app].Select(f => env.Profile.TrimEnd('\\') + @"\AppData\Roaming\" + app + "\\" + f).ToArray();
+        }
+
+        public static bool IsRoamingCache(Env env, string root)
+        {
+            return RoamingCache.Keys.Any(app => Roaming(env, app).Any(f => Same(f, root)));
+        }
+
+        // Versões antigas que sobraram das atualizações. Sem certeza de qual está em uso, não oferece nenhuma.
+        static JunkCategory Roblox(Env env)
+        {
+            var c = Category("roblox", "Versões antigas do Roblox", "A versão que você usa fica.");
+            string home = env.LocalApp + @"\Roblox\Versions";
+            string used;
+            try { used = env.RobloxInUse() ?? ""; }
+            catch (Exception) { return c; }
+            var entries = new List<Entry>();
+            if (!Win.TryList(home, entries)) return c;
+            Entry exe;
+            var versions = entries.Where(e => e.IsDir && !e.IsLink && e.Name.StartsWith("version-", StringComparison.OrdinalIgnoreCase) &&
+                Win.TryStat(home + "\\" + e.Name + @"\RobloxPlayerBeta.exe", out exe)).OrderByDescending(e => e.Created).ToList();
+            Func<Entry, bool> inUse = e => used.IndexOf(e.Name, StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!versions.Any(inUse)) return c;
+            foreach (var e in versions.Skip(1)) if (!inUse(e)) c.Roots.Add(home + "\\" + e.Name);
+            return c;
+        }
+
         // A lista fechada do que é "seguro apagar".
         public static List<JunkCategory> Junk(Env env)
         {
             string local = env.LocalApp;
             var temp = Category("temp", "Arquivos temporários", "Só o que tem mais de 24 horas.", env.Temp);
             temp.OldOnly = true;
+            string steam = local + @"\Steam\htmlcache\Default\";
+            var spotify = Category("spotify", "Cache do Spotify",
+                "Músicas que você já ouviu. Se você baixa músicas para ouvir sem internet, talvez precise baixar de novo.", local + @"\Spotify\Data");
+            spotify.Optional = true;
             return new List<JunkCategory>
             {
                 temp,
                 Browser("chrome", "Chrome", local + @"\Google\Chrome\User Data"),
                 Browser("edge", "Edge", local + @"\Microsoft\Edge\User Data"),
                 Browser("brave", "Brave", local + @"\BraveSoftware\Brave-Browser\User Data"),
+                Category("discord", "Cache do Discord", "Só o cache. Sua conta e suas conversas ficam.", Roaming(env, "discord")),
+                Category("steam", "Cache da Steam", "Páginas da loja. Jogos e login ficam.",
+                    steam + "Cache", steam + "Code Cache", steam + "GPUCache"),
+                Roblox(env),
+                spotify,
+                Category("vscode", "Cache do VS Code", "Instaladores de extensões já instaladas. Extensões e configurações ficam.", Roaming(env, "Code")),
                 Category("npm", "Cache do npm", "O npm baixa de novo quando precisar.",
                     local + @"\npm-cache\_cacache"),
                 Category("gradle", "Cache do Gradle", "Feche o Android Studio antes. A próxima compilação demora mais.",

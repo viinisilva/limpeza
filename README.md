@@ -30,9 +30,10 @@ A Limpeza é um programa para Windows que varre o disco toda vez que abre e most
 | Tela | Para que serve |
 |---|---|
 | **Início** | Mostra o espaço livre, o que ocupa o disco e o que fazer primeiro |
-| **Limpar lixo** | Apaga temporários e caches de navegadores, vídeo e ferramentas de programação |
+| **Limpar lixo** | Apaga temporários, versões antigas do Roblox e caches de navegadores, Discord, Steam, Spotify, VS Code, vídeo e ferramentas de programação |
 | **Arquivos grandes** | Lista seus arquivos com mais de 100 MB |
 | **Duplicados** | Acha arquivos idênticos e marca só as cópias extras |
+| **Projetos parados** | Encontra projetos de programação sem mudanças há mais de 60 dias e apaga só `node_modules` e `.next` |
 | **Jogos e programas** | Ordena por tamanho e abre a desinstalação da Steam ou do Windows |
 | **Explorar pastas** | Deixa entrar nas pastas e ver o que pesa em cada uma |
 | **Histórico** | Guarda o que você limpou e quais pastas mudaram de tamanho |
@@ -56,8 +57,9 @@ A Limpeza é um programa para Windows que varre o disco toda vez que abre e most
 ## Segurança
 
 - **Sempre pergunta antes.** A confirmação mostra o que vai sair.
-- **Seus arquivos vão para a Lixeira.** Só temporários e caches são apagados de vez.
+- **Seus arquivos vão para a Lixeira.** Só são apagados de vez temporários, caches, versões antigas do Roblox e o que um projeto parado consegue gerar de novo.
 - **O que é do sistema fica trancado.** Na dúvida, o programa trata a pasta como "não mexer".
+- **Seu código fica.** De um projeto parado saem só `node_modules` e `.next`. Com pnpm ou bun sai só `.next`, porque a `node_modules` deles é compartilhada e apagar não devolve o espaço.
 - **Uma cópia sempre fica.** Ele se recusa a apagar todas as cópias de um arquivo duplicado.
 - **Nada sai do computador.** Sem conta, sem internet e sem coleta de dados.
 

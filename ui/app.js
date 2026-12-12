@@ -18,7 +18,7 @@ const PARTS = {
   windows: { color: 6, name: 'Windows', note: 'O sistema e a memória virtual', tab: 'explore' },
   outros: { color: 7, name: 'Outros', note: 'Inclui o que o Windows não deixa ver', tab: 'explore' }
 };
-const JUNK_ICONS = { temp: '\uE81C', chrome: '\uE774', edge: '\uE774', brave: '\uE774', npm: '\uE7B8', gradle: '\uE7B8', shaders: '\uE7F4', crash: '\uE7BA' };
+const JUNK_ICONS = { discord: '\uE8BD', steam: '\uE7FC', roblox: '\uE7FC', spotify: '\uE8D6', vscode: '\uE943', temp: '\uE81C', chrome: '\uE774', edge: '\uE774', brave: '\uE774', npm: '\uE7B8', gradle: '\uE7B8', shaders: '\uE7F4', crash: '\uE7BA' };
 const FILE_TYPES = [
   [/\.(zip|rar|7z|gz|tar|iso)$/i, 'Arquivo compactado', '\uE7B8'],
   [/\.(exe|msi|msix)$/i, 'Instalador ou programa', '\uE896'],
@@ -34,7 +34,7 @@ let tab = 'home';
 let folder = 'home';   // 'home' mostra as maiores pastas do disco
 let expanded = false;  // "Mostrar mais" na lista atual
 let allFiles = false;
-let cleaning = null;   // { done, total } enquanto a limpeza roda
+let cleaning = null;   // { done, total, tab } enquanto a limpeza roda
 let lastClean = null;  // resultado da última limpeza, para a tela de "pronto"
 const selected = new Map();
 
@@ -211,6 +211,7 @@ async function refresh() {
   $('view').hidden = false;
   for (const b of [...$('tabs').children, $('rescan')]) b.disabled = false;
   $('rescan').disabled = !!cleaning;
+  $('tabs').querySelector('[data-tab=projects]').hidden = !summary.projects.length && tab !== 'projects';
   await show(tab);
 }
 
@@ -237,7 +238,9 @@ const mine = () => summary.bigFiles.filter(f => f.seal === 'decide');
 function amounts() {
   const set = (name, text) => { $('tabs').querySelector('[data-tab=' + name + '] .amount').textContent = text; };
   const big = n => n >= MB ? size(n) : '';
-  set('junk', cleaning ? Math.floor(cleaning.done / Math.max(1, cleaning.total) * 100) + '%' : summary ? big(summary.safeTotal) : '');
+  const running = where => cleaning && cleaning.tab === where ? Math.floor(cleaning.done / Math.max(1, cleaning.total) * 100) + '%' : '';
+  set('junk', running('junk') || (summary ? big(summary.safeTotal) : ''));
+  set('projects', running('projects') || (summary ? big(sum(summary.projects || [], p => p.size)) : ''));
   set('files', summary ? big(sum(mine(), f => f.size)) : '');
   set('dups', dups.searched ? big(dups.wasted) : '');
 }
@@ -264,9 +267,10 @@ function homeView(view) {
     el('span', { className: 'text' }, el('b', { textContent: title }), el('small', { className: 'wrap', textContent: note })), button(action, onclick, kind));
   const files = mine(), game = s.programs.find(p => p.kind !== 'Programa');
   const tips = [
-    cleaning ? tip('\uE74D', 'Limpando agora', 'Você pode usar o resto do programa enquanto isso.', 'Acompanhar', () => show('junk'))
+    cleaning ? tip('\uE74D', 'Limpando agora', 'Você pode usar o resto do programa enquanto isso.', 'Acompanhar', () => show(cleaning.tab))
       : s.safeTotal >= 10 * MB && tip('\uE74D', 'Limpar ' + size(s.safeTotal) + ' de lixo', 'Temporários e caches. Nenhum documento, foto ou download seu.', 'Ver e limpar', () => show('junk'), 'primary'),
     files.length && tip('\uE8A5', 'Rever ' + plural(files.length, 'arquivo grande', 'arquivos grandes'), 'Somam ' + size(sum(files, f => f.size)) + '. O maior é ' + files[0].name + '.', 'Rever', () => show('files')),
+    s.projects.length > 0 && tip('\uE943', 'Liberar ' + size(sum(s.projects, p => p.size)) + ' de projetos parados', 'Só o que dá para gerar ou instalar de novo. O código fica.', 'Ver projetos', () => show('projects')),
     dups.searched && dups.wasted >= 10 * MB && tip('\uE8C8', 'Tirar ' + size(dups.wasted) + ' de cópias repetidas', plural(dups.total, 'arquivo está', 'arquivos estão') + ' guardado' + (dups.total === 1 ? '' : 's') + ' mais de uma vez.', 'Ver cópias', () => show('dups')),
     game && tip('\uE7FC', 'Ainda joga ' + game.name + '?', 'É o seu maior jogo e ocupa ' + size(game.size) + '.', 'Ver jogos', () => show('programs')),
     s.recycleSize >= 100 * MB && tip('\uE74D', 'Esvaziar a Lixeira', 'Há ' + size(s.recycleSize) + ' esperando nela.', 'Ver', () => show('junk'))
@@ -279,25 +283,26 @@ function homeView(view) {
 
 // ---------- limpar lixo ----------
 
+function progressView(view) {
+  const progress = progressRing();
+  cleaning.ring = progress;
+  progress.set(cleaning.done / Math.max(1, cleaning.total), size(cleaning.done) + ' de ' + size(cleaning.total));
+  view.replaceChildren(el('div', { className: 'progress' }, progress, el('h1', { textContent: 'Limpando' }),
+    el('p', { className: 'sub', textContent: 'Pode usar as outras telas enquanto isso.' })));
+}
+
 function junkView(view) {
-  if (cleaning) {
-    const progress = progressRing();
-    cleaning.ring = progress;
-    progress.set(cleaning.done / Math.max(1, cleaning.total), size(cleaning.done) + ' de ' + size(cleaning.total));
-    view.replaceChildren(el('div', { className: 'progress' }, progress, el('h1', { textContent: 'Limpando' }),
-      el('p', { className: 'sub', textContent: 'Pode usar as outras telas enquanto isso.' })));
-    return;
-  }
-  const cats = summary.junk.filter(c => c.count > 0 && c.size > 0).sort((a, b) => b.size - a.size);
+  if (cleaning && cleaning.tab === 'junk') return progressView(view);
+  const cats = summary.junk.filter(c => c.count > 0 && c.size > 0).sort((a, b) => a.optional - b.optional || b.size - a.size);
   const boxes = [];
   const go = button('', () => clean(boxes.filter(b => b.input.checked).map(b => b.cat)).catch(fail), 'primary large');
   const update = () => {
     const chosen = boxes.filter(b => b.input.checked);
-    go.disabled = !chosen.length;
+    go.disabled = !chosen.length || !!cleaning;
     go.textContent = chosen.length ? 'Limpar ' + size(sum(chosen, b => b.cat.size)) : 'Nada marcado';
   };
   const rows = cats.map(cat => {
-    const input = el('input', { type: 'checkbox', checked: true, onchange: update, 'aria-label': 'Limpar ' + cat.title });
+    const input = el('input', { type: 'checkbox', checked: !cat.optional, onchange: update, 'aria-label': 'Limpar ' + cat.title });
     boxes.push({ input, cat });
     const body = el('div', {});
     const details = el('details', {
@@ -323,12 +328,20 @@ function junkView(view) {
     el('button', { className: 'button', textContent: 'Esvaziar', disabled: !summary.recycleCount, onclick: () => emptyBin().catch(fail) }));
 
   view.replaceChildren(...[
-    lastClean ? head('Pronto, ' + size(lastClean.freed) + ' liberados', plural(lastClean.deleted, 'arquivo apagado', 'arquivos apagados') + '.' +
-        (lastClean.skipped ? ' ' + plural(lastClean.skipped, 'ficou porque estava', 'ficaram porque estavam') + ' em uso.' : ''), cats.length ? go : null)
-      : cats.length ? head('Limpar lixo', 'Temporários e caches. Seus documentos, fotos e downloads não entram nesta lista.', go)
-        : head('Nada para limpar', 'O lixo seguro já saiu.'),
+    doneHead('junk', cats.length ? go : null) || (cats.length
+      ? head('Limpar lixo', 'Temporários e caches. Seus documentos, fotos e downloads não entram nesta lista.', go)
+      : head('Nada para limpar', 'O lixo seguro já saiu.')),
     cats.length ? list(rows) : empty('\uE73E', 'Tudo limpo', 'Para liberar mais, veja Arquivos grandes ou Jogos e programas.'),
     section('O que você já jogou fora'), list(bin)]);
+}
+
+// Cabeçalho de "pronto", logo depois de uma limpeza feita nesta tela.
+function doneHead(where, action) {
+  const r = lastClean;
+  if (!r || r.tab !== where) return null;
+  return head('Pronto, ' + size(r.freed) + ' liberados', plural(r.deleted, 'arquivo apagado', 'arquivos apagados') + '.' +
+    (r.skipped ? ' ' + plural(r.skipped, 'ficou porque estava', 'ficaram porque estavam') + ' em uso.' : '') +
+    (r.kept ? ' ' + plural(r.kept, 'projeto ficou porque voltou', 'projetos ficaram porque voltaram') + ' a ser usado.' : ''), action);
 }
 
 async function clean(cats) {
@@ -337,14 +350,17 @@ async function clean(cats) {
   const ok = await ask('Limpar ' + size(total) + '?', 'Limpar ' + size(total),
     el('p', { textContent: 'Estes arquivos são apagados de vez, sem passar pela Lixeira. O que estiver em uso fica.' }),
     ...cats.map((c, i) => el('details', {}, el('summary', { textContent: c.title + ', ' + size(c.size) }), paths(lists[i].files, lists[i].count - lists[i].files.length))));
-  if (!ok) return;
+  if (ok) await work('junk', total, 'clean', { cats: cats.map(c => c.key) });
+}
 
-  cleaning = { done: 0, total };
+// Roda uma limpeza mostrando o andamento, sem prender as outras telas.
+async function work(where, total, path, body) {
+  cleaning = { done: 0, total, tab: where };
   $('rescan').disabled = true;
   let running = true;
   amounts();
-  show('junk');
-  const request = api('POST', 'clean', { cats: cats.map(c => c.key) }).finally(() => { running = false; });
+  show(where);
+  const request = api('POST', path, body).finally(() => { running = false; });
   (async () => {
     while (running) {
       await wait(300);
@@ -358,8 +374,8 @@ async function clean(cats) {
   try {
     const r = await request;
     if (r.error) throw new Error(r.error);
-    lastClean = r;
-    if (tab !== 'junk') toast('Limpeza pronta: ' + size(r.freed) + ' liberados.');
+    lastClean = { ...r, tab: where };
+    if (tab !== where) toast('Limpeza pronta: ' + size(r.freed) + ' liberados.');
   } finally {
     cleaning = null;
     await refresh();
@@ -531,6 +547,49 @@ function dupsView(view) {
   $('view').scrollTop = top;
 }
 
+// ---------- projetos parados ----------
+
+const ago = days => days >= 730 ? Math.floor(days / 365) + ' anos' : days >= 365 ? '1 ano' : Math.floor(days / 30) + ' meses';
+
+function projectsView(view) {
+  if (cleaning && cleaning.tab === 'projects') return progressView(view);
+  const boxes = [];
+  const go = button('', () => cleanProjects(boxes.filter(b => b.input.checked).map(b => b.p)).catch(fail), 'primary large');
+  const update = () => {
+    const chosen = boxes.filter(b => b.input.checked);
+    for (const b of boxes) b.row.classList.toggle('picked', b.input.checked);
+    go.disabled = !chosen.length || !!cleaning;
+    go.textContent = chosen.length ? 'Liberar ' + size(sum(chosen, b => b.p.size)) : 'Nada marcado';
+    all.textContent = chosen.length === boxes.length ? 'Desmarcar todos' : 'Marcar todos';
+  };
+  const all = el('button', { className: 'text-button', onclick: () => {
+    const on = boxes.some(b => !b.input.checked);
+    for (const b of boxes) b.input.checked = on;
+    update();
+  } });
+  const rows = summary.projects.map(p => {
+    const input = el('input', { type: 'checkbox', onchange: update, 'aria-label': 'Marcar ' + p.name });
+    const row = el('label', { className: 'row', title: p.path }, input, tile('\uE943'),
+      el('span', { className: 'text' }, el('b', { textContent: p.name }), el('small', { textContent: 'Sem mudanças há ' + ago(p.days) + '. ' + p.path })),
+      el('span', { className: 'size', textContent: size(p.size) }));
+    boxes.push({ input, p, row });
+    return row;
+  });
+  update();
+  view.replaceChildren(
+    doneHead('projects', rows.length ? go : null) || head('Projetos parados', 'Projetos de programação sem mudanças há mais de 60 dias. Saem só as dependências e o que foi compilado; o código fica.', rows.length ? go : null),
+    ...(rows.length ? [section(plural(rows.length, 'projeto', 'projetos'), all), list(rows)] : [empty('\uE73E', 'Nenhum projeto parado', 'Quando um projeto ficar 60 dias sem mudanças, ele aparece aqui.')]));
+}
+
+async function cleanProjects(chosen) {
+  const total = sum(chosen, p => p.size);
+  const ok = await ask('Liberar ' + size(total) + '?', 'Liberar ' + size(total),
+    el('p', { textContent: 'Estas pastas são apagadas de vez, sem passar pela Lixeira.' + (chosen.some(p => p.restore) ? ' Para voltar a usar um projeto, abra a pasta dele no terminal e rode o comando indicado.' : ' O projeto cria tudo de novo quando você rodar.') }),
+    chosen.some(p => p.cloud) && el('p', { className: 'alert', textContent: 'Há projetos no OneDrive: estas pastas também saem da nuvem.' }),
+    el('ul', { className: 'paths' }, chosen.map(p => el('li', {}, el('span', { textContent: p.path + ' (' + p.folders.join(' e ') + ')' }), el('span', { textContent: p.restore || 'volta sozinho' })))));
+  if (ok) await work('projects', total, 'projects', { paths: chosen.map(p => p.path) });
+}
+
 // ---------- jogos e programas ----------
 
 function programsView(view) {
@@ -577,12 +636,12 @@ function historyView(view) {
 
 // ---------- navegação ----------
 
-const VIEWS = { home: homeView, junk: junkView, files: filesView, dups: dupsView, programs: programsView, explore: exploreView, history: historyView };
+const VIEWS = { home: homeView, junk: junkView, files: filesView, dups: dupsView, projects: projectsView, programs: programsView, explore: exploreView, history: historyView };
 
 async function show(name, keep) {
   const changed = tab !== name;
   if (changed && !keep) { expanded = false; $('view').scrollTop = 0; }
-  if (changed && tab === 'junk') lastClean = null;
+  if (changed && lastClean && tab === lastClean.tab) lastClean = null;
   tab = name;
   for (const b of $('tabs').children) b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   amounts();

@@ -1,6 +1,10 @@
 using System;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
+using System.Text;
+using Microsoft.Win32;
 
 namespace Limpeza
 {
@@ -9,8 +13,38 @@ namespace Limpeza
     {
         public string SystemRoot, Profile, LocalApp, Temp, Windows, ProgramFiles, ProgramFilesX86, ProgramData, AppDir;
         public string[] KnownFolders = new string[0];
+        public Func<string> RobloxInUse = () => ""; // caminhos do Roblox que alguém usa, num texto só
 
         static string Folder(Environment.SpecialFolder f) { return Environment.GetFolderPath(f).TrimEnd('\\'); }
+
+        // Registro, inicialização do Windows, atalhos e programas abertos.
+        static string Roblox()
+        {
+            var found = new StringBuilder();
+            foreach (var key in new[] { "roblox", "roblox-player" })
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + key + @"\shell\open\command"))
+                    if (k != null) found.Append(k.GetValue("")).Append('\n');
+            using (var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+                if (run != null)
+                    foreach (var name in run.GetValueNames()) found.Append(run.GetValue(name)).Append('\n');
+            foreach (var p in Process.GetProcesses())
+                using (p)
+                    if (p.ProcessName.StartsWith("Roblox", StringComparison.OrdinalIgnoreCase))
+                        found.Append(p.MainModule.FileName).Append('\n');
+            foreach (var place in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms, Environment.SpecialFolder.DesktopDirectory })
+            {
+                string dir = Folder(place);
+                foreach (var d in new[] { dir, dir + @"\Roblox" }.Where(Directory.Exists))
+                    foreach (var link in Directory.GetFiles(d, "*Roblox*.lnk"))
+                    {
+                        // O atalho guarda o caminho como texto, em um destes dois formatos.
+                        var bytes = File.ReadAllBytes(link);
+                        found.Append(Encoding.Default.GetString(bytes)).Append(Encoding.Unicode.GetString(bytes))
+                            .Append(Encoding.Unicode.GetString(bytes, 1, bytes.Length - 1)).Append('\n');
+                    }
+            }
+            return found.ToString();
+        }
 
         public static Env Real()
         {
@@ -31,6 +65,7 @@ namespace Limpeza
                 Folder(Environment.SpecialFolder.MyPictures), Folder(Environment.SpecialFolder.MyVideos),
                 Folder(Environment.SpecialFolder.MyMusic), e.Profile + @"\Downloads"
             };
+            e.RobloxInUse = Roblox;
             return e;
         }
     }

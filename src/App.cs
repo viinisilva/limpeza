@@ -35,6 +35,8 @@ namespace Limpeza
         ScanResult scan;
         List<JunkCategory> junk = new List<JunkCategory>();
         List<Game> games = new List<Game>();
+        List<Project> projects = new List<Project>();
+        public long ProjectMin = 10L * 1024 * 1024;
         List<object> changes = new List<object>();
         List<List<FileItem>> duplicates = new List<List<FileItem>>();
         readonly Dictionary<int, Item> items = new Dictionary<int, Item>();
@@ -88,11 +90,15 @@ namespace Limpeza
             progressPath = "Procurando jogos e programas";
             var found = FindGames(result);
 
+            progressPath = "Procurando projetos parados";
+            var stopped = Projects.Find(env, result, ProjectMin, DateTime.UtcNow);
+
             lock (gate)
             {
                 scan = result;
                 junk = categories;
                 games = found;
+                projects = stopped;
                 duplicates = new List<List<FileItem>>();
                 searched = false;
                 items.Clear();
@@ -240,8 +246,8 @@ namespace Limpeza
         List<object> Parts(long used)
         {
             string root = env.SystemRoot.TrimEnd('\\'), appData = env.Profile + @"\AppData";
-            long trash = junk.Sum(c => c.Size);
-            long trashInApps = junk.Where(c => c.Roots.Any(r => Rules.Inside(r, appData))).Sum(c => c.Size);
+            long trash = junk.Where(c => !c.Optional).Sum(c => c.Size);
+            long trashInApps = junk.Where(c => !c.Optional && c.Roots.Any(r => Rules.Inside(r, appData))).Sum(c => c.Size);
 
             var played = games.Where(g => g.Kind != "Programa" && g.Where != null && SizeOf(g.Where) > 0).ToList();
             long playing = played.Sum(g => SizeOf(g.Where));
@@ -370,6 +376,7 @@ namespace Limpeza
             if (route == "POST /api/theme") return SetTheme(body);
             // Trabalhos demorados não podem segurar as telas: só usam a trava em momentos curtos.
             if (route == "POST /api/clean") return Work(() => Clean(List(body, "cats")));
+            if (route == "POST /api/projects") return Work(() => CleanProjects(List(body, "paths")));
             if (route == "POST /api/recycle") return Work(() => Recycle(List(body, "ids")));
             if (route == "POST /api/empty-bin") return Work(EmptyBin);
 
@@ -411,14 +418,19 @@ namespace Limpeza
                 ready = true,
                 total = disk.Item1, free = disk.Item2, used, parts = Parts(used),
                 scanned = scan.Root.Size, unreached = Math.Max(0, used - scan.Root.Size), denied = scan.Denied,
-                safeTotal = junk.Sum(c => c.Size),
-                junk = junk.Select(c => new { key = c.Key, title = c.Title, note = c.Note, size = c.Size, count = c.Files.Count }).ToList(),
+                safeTotal = junk.Where(c => !c.Optional).Sum(c => c.Size),
+                junk = junk.Select(c => new { key = c.Key, title = c.Title, note = c.Note, size = c.Size, count = c.Files.Count, optional = c.Optional }).ToList(),
                 villains = Villains().Select(Folder).ToList(),
                 bigFiles = scan.BigFiles.OrderBy(f => SealOf(f.Path, false) == Rules.Yours ? 0 : 1).Take(200).Select(FileRow).ToList(),
                 programs = games.Select(g => new
                 {
                     id = Register(g.Where ?? g.Name, true, g.Size, DateTime.MinValue, g.Uninstall),
                     name = g.Name, kind = g.Kind, size = g.Size, steam = g.Kind == "Steam"
+                }).ToList(),
+                projects = projects.Select(p => new
+                {
+                    name = p.Name, path = p.Path, size = p.Size, restore = p.Restore, cloud = IsCloud(p.Path),
+                    days = (int)(DateTime.UtcNow - p.LastUsed).TotalDays, folders = p.Folders.Select(f => f.Substring(p.Path.Length + 1)).ToList()
                 }).ToList(),
                 recycleSize = bin.Item1, recycleCount = bin.Item2,
                 previousScan, delta = previousScan == null ? 0 : used - previousUsed, changes,
@@ -465,7 +477,7 @@ namespace Limpeza
                 // Trabalha numa cópia; a tela continua lendo a lista original.
                 var copy = new JunkCategory
                 {
-                    Key = c.Key, Title = c.Title, Note = c.Note, OldOnly = c.OldOnly, Size = c.Size,
+                    Key = c.Key, Title = c.Title, Note = c.Note, OldOnly = c.OldOnly, Optional = c.Optional, Size = c.Size,
                     Roots = c.Roots, Files = new List<FileItem>(c.Files)
                 };
                 var r = Cleaner.Clean(env, copy, DateTime.UtcNow, size => cleanDone += size);
@@ -481,6 +493,33 @@ namespace Limpeza
             }
             if (deleted > 0) Record("Lixo apagado", freed, deleted);
             return new { freed, deleted, skipped };
+        }
+
+        object CleanProjects(List<object> paths)
+        {
+            long freed = 0;
+            int deleted = 0, skipped = 0, kept = 0;
+            List<Project> chosen;
+            lock (gate) chosen = projects.Where(p => paths.Contains(p.Path)).ToList();
+            cleanDone = 0;
+            cleanTotal = chosen.Sum(p => p.Size);
+            foreach (var p in chosen)
+            {
+                var r = Projects.Clean(env, p, DateTime.UtcNow, size => cleanDone += size);
+                freed += r.Freed; deleted += r.Deleted; skipped += r.Skipped;
+                if (r.Folders.Count == 0) kept++;
+                lock (gate)
+                {
+                    foreach (var f in r.Folders)
+                    {
+                        if (!Exists(f.Key)) { Forget(new Item { Path = f.Key, IsDir = true, Size = f.Value }); continue; }
+                        for (var n = Find(scan, f.Key); n != null; n = n.Parent) n.Size = Math.Max(0, n.Size - f.Value);
+                    }
+                    projects.Remove(p);
+                }
+            }
+            if (deleted > 0) Record("Projetos parados", freed, deleted);
+            return new { freed, deleted, skipped, kept };
         }
 
         object Recycle(List<object> ids)

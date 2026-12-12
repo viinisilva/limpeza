@@ -132,6 +132,10 @@ namespace Limpeza
         // Sem perguntas do Windows: a confirmação é feita na tela.
         public static bool EmptyRecycleBin(string root) { return SHEmptyRecycleBinW(IntPtr.Zero, root, 7) == 0; }
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool SetFileAttributesW(string path, uint attributes);
+        public static bool ClearReadOnly(string path) { return SetFileAttributesW(LongPath(path), 0x80); }
+
         public static bool DeleteFile(string path) { return DeleteFileW(LongPath(path)); }
         public static bool DeleteEmptyDir(string path) { return RemoveDirectoryW(LongPath(path)); }
     }

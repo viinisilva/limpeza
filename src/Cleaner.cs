@@ -11,6 +11,7 @@ namespace Limpeza
         public string Key, Title, Note;
         public List<string> Roots = new List<string>();
         public bool OldOnly;
+        public bool Optional; // aparece desmarcada e não entra no total
         public List<FileItem> Files = new List<FileItem>();
         public long Size;
     }
@@ -29,7 +30,7 @@ namespace Limpeza
         static bool SafeRoot(Env env, string root)
         {
             if (!Rules.Plain(root)) return false;
-            if (!Rules.Inside(root, env.LocalApp) && !Rules.Inside(root, env.Profile + @"\.gradle")) return false;
+            if (!Rules.Inside(root, env.LocalApp) && !Rules.Inside(root, env.Profile + @"\.gradle") && !Rules.IsRoamingCache(env, root)) return false;
             Entry e;
             return Win.TryStat(root, out e) && e.IsDir && !e.IsLink;
         }
