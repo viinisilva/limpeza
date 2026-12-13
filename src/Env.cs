@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -14,6 +15,19 @@ namespace Limpeza
         public string SystemRoot, Profile, LocalApp, Temp, Windows, ProgramFiles, ProgramFilesX86, ProgramData, AppDir;
         public string[] KnownFolders = new string[0];
         public Func<string> RobloxInUse = () => ""; // caminhos do Roblox que alguém usa, num texto só
+
+        // Otimização. Os testes usam um pedaço falso do registro e nenhuma permissão de verdade.
+        public RegistryKey User, Machine;
+        public int Build;
+        public bool Laptop;
+        public string StartupFolder;
+        public Func<string[]> PowerPlans = () => new string[0];
+        public Func<string> PowerPlan = () => null;
+        public Func<string, bool> SetPowerPlan = plan => false;
+        public Func<string, bool> Elevate = order => false;   // executa a ordem com permissão de administrador
+        public Action<List<string>> Refresh = keys => { };    // faz o Windows notar a mudança na hora
+        public Func<PcInfo> ReadPc = () => new PcInfo();
+        public Func<bool, Action<FpsResult>, FpsResult> MeasureFps = (admin, report) => new FpsResult();
 
         static string Folder(Environment.SpecialFolder f) { return Environment.GetFolderPath(f).TrimEnd('\\'); }
 
@@ -66,6 +80,12 @@ namespace Limpeza
                 Folder(Environment.SpecialFolder.MyMusic), e.Profile + @"\Downloads"
             };
             e.RobloxInUse = Roblox;
+            e.User = Registry.CurrentUser;
+            e.Machine = Registry.LocalMachine;
+            using (var k = e.Machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+                if (k != null) int.TryParse(Convert.ToString(k.GetValue("CurrentBuildNumber")), out e.Build);
+            e.StartupFolder = Folder(Environment.SpecialFolder.Startup);
+            Tuning.Connect(e);
             return e;
         }
     }

@@ -7,7 +7,7 @@ $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 
 $opts = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001',
     "/out:$root\Limpeza.exe", "/win32icon:$root\limpeza.ico",
-    '/r:System.dll', '/r:System.Core.dll', '/r:System.Web.Extensions.dll')
+    '/r:System.dll', '/r:System.Core.dll', '/r:System.Management.dll', '/r:System.Web.Extensions.dll')
 foreach ($f in Get-ChildItem "$root\ui" -File) { $opts += "/resource:$($f.FullName),$($f.Name)" }
 $sources = @(Get-ChildItem "$root\src\*.cs" | ForEach-Object FullName)
 & "$fw\csc.exe" $opts $sources

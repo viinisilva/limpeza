@@ -49,9 +49,11 @@ namespace Limpeza
         long progressFiles, progressBytes;
         string progressPath = "", searchPath = "", error;
 
-        public App(Env env) { this.env = env; }
+        readonly Optimizer optimizer;
 
-        public bool Busy { get { return working; } }
+        public App(Env env) { this.env = env; optimizer = new Optimizer(env); }
+
+        public bool Busy { get { return working || optimizer.Busy; } }
 
         string DataFile(string name) { return env.AppDir + @"\dados\" + name; }
         static string Now { get { return DateTime.Now.ToString("s", CultureInfo.InvariantCulture); } }
@@ -374,6 +376,8 @@ namespace Limpeza
                 };
             if (route == "GET /api/duplicates") return DuplicateList();
             if (route == "POST /api/theme") return SetTheme(body);
+            var tuned = optimizer.Handle(route, body);
+            if (tuned != null) return tuned;
             // Trabalhos demorados não podem segurar as telas: só usam a trava em momentos curtos.
             if (route == "POST /api/clean") return Work(() => Clean(List(body, "cats")));
             if (route == "POST /api/projects") return Work(() => CleanProjects(List(body, "paths")));

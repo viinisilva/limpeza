@@ -169,13 +169,14 @@ function progressRing() {
 
 // ---------- varredura ----------
 
+let scanningNow = false; // só Início (que mostra o andamento) e Otimizar abrem durante a varredura
 async function watch() {
-  $('view').hidden = true;
-  $('scanning').hidden = false;
+  scanningNow = true;
+  if (tab !== 'optimize') show('home');
   $('scan-retry').hidden = true;
   $('scan-title').textContent = 'Olhando o seu disco';
   $('scan-note').textContent = 'Nada é apagado agora. Costuma levar cerca de um minuto.';
-  for (const b of [...$('tabs').children, $('rescan')]) b.disabled = true;
+  for (const b of [...$('tabs').children, $('rescan')]) b.disabled = !['home', 'optimize'].includes(b.dataset.tab);
   selected.clear();
   lastClean = null;
   dups = { running: true, searched: false, total: 0, groups: [] };
@@ -199,7 +200,7 @@ async function watch() {
     await wait(400);
   }
   folder = 'home';
-  tab = 'home';
+  scanningNow = false;
   await refresh();
   followDups().catch(fail);
 }
@@ -207,8 +208,7 @@ async function watch() {
 async function refresh() {
   summary = await api('GET', 'summary');
   if (!summary.ready) return watch();
-  $('scanning').hidden = true;
-  $('view').hidden = false;
+  if (!tune) await loadTune().catch(() => {}); // sem isso a tela inicial ainda serve
   for (const b of [...$('tabs').children, $('rescan')]) b.disabled = false;
   $('rescan').disabled = !!cleaning;
   $('tabs').querySelector('[data-tab=projects]').hidden = !summary.projects.length && tab !== 'projects';
@@ -243,6 +243,7 @@ function amounts() {
   set('projects', running('projects') || (summary ? big(sum(summary.projects || [], p => p.size)) : ''));
   set('files', summary ? big(sum(mine(), f => f.size)) : '');
   set('dups', dups.searched ? big(dups.wasted) : '');
+  set('optimize', advised().length ? plural(advised().length, 'ajuste', 'ajustes') : '');
 }
 
 // ---------- início ----------
@@ -275,10 +276,14 @@ function homeView(view) {
     game && tip('\uE7FC', 'Ainda joga ' + game.name + '?', 'É o seu maior jogo e ocupa ' + size(game.size) + '.', 'Ver jogos', () => show('programs')),
     s.recycleSize >= 100 * MB && tip('\uE74D', 'Esvaziar a Lixeira', 'Há ' + size(s.recycleSize) + ' esperando nela.', 'Ver', () => show('junk'))
   ].filter(Boolean);
+  const pending = advised(), back = pending.filter(t => t.reverted);
+  const faster = pending.length > 0 && tip('\uEC4A', back.length ? 'O Windows desfez ' + plural(back.length, 'ajuste seu', 'ajustes seus') : 'Ligar ' + plural(pending.length, 'ajuste', 'ajustes') + ' de desempenho',
+    back.length ? 'Costuma acontecer depois de uma atualização. Dá para religar em um clique.' : 'Para jogos e para o Windows ficar mais leve. Tudo pode ser desfeito.', 'Ver ajustes', () => show('optimize'));
 
   view.replaceChildren(head(title, note),
     el('div', { className: 'panel split' }, circle, el('div', { className: 'rows' }, rows)),
-    ...(tips.length ? [section('Para liberar espaço'), list(tips)] : []));
+    ...(tips.length ? [section('Para liberar espaço'), list(tips)] : []),
+    ...(faster ? [section('Para deixar o PC mais rápido'), list(faster)] : []));
 }
 
 // ---------- limpar lixo ----------
@@ -634,9 +639,217 @@ function historyView(view) {
     })) : empty('\uE73E', 'Nada mudou', s.previousScan ? 'Nenhuma pasta grande variou mais de 100 MB desde ' + when(s.previousScan) + '.' : 'Na próxima varredura, mostro o que cresceu.'));
 }
 
+// ---------- otimizar ----------
+
+const TWEAK_ICONS = { modojogo: '', captura: '', janela: '', energia: '', mouse: '', prioridade: '', hags: '', transparencia: '', sugestoes: '', animacoes: '', menus: '', widgets: '', edge: '', entrega: '' };
+const CHECK_ICONS = { memoria: '', canal: '', quantidade: '', cabo: '', monitor: '', disco: '', driver: '', isolamento: '' };
+const OPEN_LABELS = { tela: 'Abrir vídeo', isolamento: 'Ver no Windows', amd: 'Site da AMD', nvidia: 'Site da NVIDIA', intel: 'Site da Intel' };
+const MYTHS = [
+  ['Desligar o antivírus', 'Nos testes não deu nenhum FPS a mais, e deixa o PC aberto para vírus.'],
+  ['Ajustes que prometem baixar o ping', 'Nos testes o ping ficou igual. Ele depende da sua internet e da distância até o servidor.'],
+  ['HPET, timer resolution e dynamic tick', 'São os mais vendidos e não mudaram nada quando alguém mediu.'],
+  ['Desligar a memória virtual', 'Não dá FPS e faz jogo pesado fechar sozinho.'],
+  ['Desligar dezenas de serviços ou usar Windows modificado', 'Nos testes, alguns pacotes assim travaram jogos ou impediram o Windows de ligar.'],
+  ['Apagar registros do Windows', 'Não deixa nada mais rápido, e numa telagem parece que você está escondendo algo.']
+];
+
+let tune = null;                // última resposta de /api/optimize
+let pc = null;                  // última resposta de /api/pc
+const chosen = new Map();       // o que a pessoa marcou ou desmarcou
+const isOff = t => t.state === 'desligado';
+const isChosen = t => isOff(t) && (chosen.has(t.key) ? chosen.get(t.key) : t.recommended || t.reverted);
+// O que vale sugerir: some daqui o que a pessoa desmarcou ou desfez.
+const advised = () => tune ? tune.tweaks.filter(t => isChosen(t) && (t.recommended || t.reverted)) : [];
+const measuring = () => !!(tune && tune.fps && ['esperando', 'medindo'].includes(tune.fps.Stage));
+
+async function loadTune() {
+  tune = await api('GET', 'optimize');
+  amounts();
+}
+
+async function optimizeView(view) {
+  if (tune) drawOptimize(view);
+  else view.replaceChildren(head('Otimizar o PC', 'Vendo como o seu PC está.'));
+  await Promise.all([loadTune(), api('GET', 'pc').then(r => { pc = r; })]);
+  if (tab === 'optimize') drawOptimize(view);
+  if (measuring()) followFps().catch(fail);
+}
+
+function drawOptimize(view) {
+  const tweaks = tune.tweaks, ours = tweaks.filter(t => t.state === 'ligado'), back = tweaks.filter(t => t.reverted);
+  // O mesmo botão no alto e no fim da lista, para não precisar rolar de volta.
+  const [go, goEnd] = [0, 1].map(() => button('', () => turnOn(tweaks.filter(isChosen)).catch(fail), 'primary large'));
+  const update = () => {
+    const n = tweaks.filter(isChosen).length;
+    for (const b of [go, goEnd]) {
+      b.disabled = !n;
+      b.textContent = n ? 'Ligar ' + plural(n, 'ajuste', 'ajustes') : 'Nada marcado';
+    }
+  };
+  const row = t => {
+    const state = isOff(t)
+      ? el('input', { type: 'checkbox', checked: isChosen(t), 'aria-label': 'Ligar ' + t.title, onchange: e => { chosen.set(t.key, e.target.checked); update(); amounts(); } })
+      : el('span', { className: 'slot on' }, icon(''));
+    const extra = t.reverted ? 'O Windows voltou atrás neste.' : isOff(t) && t.admin ? 'O Windows pede permissão.' : t.state === 'ja' ? 'Já estava assim.' : '';
+    return el(isOff(t) ? 'label' : 'div', { className: 'row tweak' }, state, tile(TWEAK_ICONS[t.key] || '', !isOff(t)),
+      el('span', { className: 'text' }, el('b', { textContent: t.title }), el('small', { className: 'wrap', textContent: t.note }),
+        el('small', { className: 'wrap gain', textContent: t.gain + (extra ? ' ' + extra : '') })),
+      t.state === 'ligado' && button('Desfazer', () => undo([t]).catch(fail)));
+  };
+  const group = name => list(tweaks.filter(t => t.group === name).map(row));
+  update();
+
+  const left = advised().length;
+  const title = back.length ? 'O Windows desfez ' + plural(back.length, 'ajuste', 'ajustes')
+    : left ? 'Seu PC tem ' + plural(left, 'ajuste', 'ajustes') + ' a ligar' : tweaks.some(t => t.recommended && isOff(t)) ? 'Otimizar o PC' : 'Seu PC está ajustado';
+  const parts = pc && [pc.cpu, pc.integrated ? 'vídeo integrado' : pc.gpu, pc.memory && size(pc.memory), pc.hz && pc.hz + ' Hz'].filter(Boolean).join(', ');
+
+  view.replaceChildren(...[
+    head(title, parts ? parts + '.' : 'Cada ajuste pode ser desfeito.', go),
+    ...(pc ? limits(pc.checks) : []),
+    section('FPS antes e depois', measuring() ? button('Parar', () => stopFps().catch(fail)) : button('Medir em um jogo', () => measure(false).catch(fail))),
+    fpsPanel(),
+    section('Para jogos'), group('jogos'),
+    section('Windows mais leve'), group('windows'),
+    el('div', { className: 'after' }, ours.length > 0 && button('Desfazer ' + (ours.length === 1 ? 'o ajuste ligado' : 'os ' + ours.length + ' ligados'), () => undo(ours).catch(fail), 'large'), goEnd),
+    section('Abrem junto com o Windows', el('button', { className: 'text-button', textContent: 'Ver no Windows', onclick: () => openPlace('inicio') })), startupList(),
+    el('details', { className: 'myths' }, el('summary', { textContent: 'O que vendem por aí e o Limpeza não faz' }),
+      el('div', { className: 'panel' }, MYTHS.map(([what, why]) => el('p', {}, el('b', { textContent: what + '. ' }), why))))
+  ]);
+}
+
+// O que o Windows não resolve sozinho: memória lenta, monitor, driver.
+function limits(checks) {
+  const bad = checks.filter(c => c.level !== 'ok').sort((a, b) => (a.level === 'info') - (b.level === 'info')), good = checks.filter(c => c.level === 'ok');
+  if (!checks.length) return [];
+  return [section(bad.some(c => c.level === 'atencao') ? 'O que mais segura o seu PC' : 'As peças do seu PC'), list([
+    ...bad.map(c => el('div', { className: 'row' + (c.level === 'atencao' ? ' warn' : '') }, tile(CHECK_ICONS[c.key] || '', c.level === 'info'),
+      el('span', { className: 'text' }, el('b', { textContent: c.title }), el('small', { className: 'wrap', textContent: c.text })),
+      c.open && button(OPEN_LABELS[c.open], () => openPlace(c.open)))),
+    good.length > 0 && el('div', { className: 'row' }, tile('', true),
+      el('span', { className: 'text' }, el('b', { textContent: 'O resto está certo' }), el('small', { className: 'wrap', textContent: good.map(c => c.title).join('. ') + '.' })))
+  ].filter(Boolean))];
+}
+
+async function openPlace(what) {
+  try { const r = await api('POST', 'open', { what }); if (r.error) throw new Error(r.error); } catch (e) { fail(e); }
+}
+
+async function turnOn(items) {
+  const admin = items.filter(t => t.admin).length;
+  const ok = await ask('Ligar ' + plural(items.length, 'ajuste', 'ajustes') + '?', 'Ligar ' + plural(items.length, 'ajuste', 'ajustes'),
+    el('p', { textContent: 'O Limpeza guarda como cada um estava. Dá para desfazer quando quiser.' }),
+    admin > 0 && el('p', { textContent: (admin === 1 ? 'Um deles vale' : count(admin) + ' deles valem') + ' para o computador todo, então o Windows vai pedir permissão.' }),
+    el('ul', { className: 'bullets' }, items.map(t => el('li', { textContent: t.title }))));
+  if (ok) await switchTweaks({ on: items.map(t => t.key) }, items);
+}
+const undo = items => switchTweaks({ off: items.map(t => t.key) }, items);
+
+async function switchTweaks(body, items) {
+  for (const b of $('view').querySelectorAll('button, input')) b.disabled = true;
+  try {
+    const r = await api('POST', 'optimize', body);
+    if (r.error) throw new Error(r.error);
+    const did = body.on ? ['ajuste ligado', 'ajustes ligados'] : ['ajuste desfeito', 'ajustes desfeitos'];
+    const names = items.filter(t => r.failed.includes(t.key)).map(t => t.title);
+    toast([r.done > 0 && plural(r.done, ...did) + '.', names.length > 0 && 'Sem permissão, não mudei: ' + names.join(', ') + '.', r.restart && 'Reinicie o PC para valer tudo.'].filter(Boolean).join(' '));
+    for (const t of items) if (!r.failed.includes(t.key)) body.on ? chosen.delete(t.key) : chosen.set(t.key, false);
+  } finally {
+    await loadTune();
+    if (tab === 'optimize') drawOptimize($('view'));
+  }
+}
+
+function startupList() {
+  const items = tune.startup.filter(i => i.mine || i.on).sort((a, b) => b.on - a.on || b.mine - a.mine || b.memory - a.memory);
+  if (!items.length) return empty('', 'Nada abre junto com o Windows', 'O PC liga sem peso extra.');
+  return list(items.map(i => {
+    const note = [!i.mine ? 'Vale para todos os usuários, então só muda pelo Windows.' : i.on ? 'Abre sozinho.' : 'Só abre quando você quiser.', i.memory >= MB && 'Usa ' + size(i.memory) + ' agora.'].filter(Boolean).join(' ');
+    return el(i.mine ? 'label' : 'div', { className: 'row' }, tile('', !i.on),
+      el('span', { className: 'text' }, el('b', { textContent: i.name }), el('small', { className: 'wrap', textContent: note })),
+      i.mine && el('input', { type: 'checkbox', className: 'switch', checked: i.on, 'aria-label': 'Abrir ' + i.name + ' com o Windows', onchange: e => toggleStartup(i, e.target).catch(fail) }));
+  }));
+}
+
+async function toggleStartup(item, input) {
+  input.disabled = true;
+  try {
+    const r = await api('POST', 'startup', { id: item.id, on: input.checked });
+    if (r.error) throw new Error(r.error);
+    toast(item.name + (input.checked ? ' vai abrir com o Windows.' : ' não abre mais com o Windows.'));
+  } finally {
+    await loadTune();
+    if (tab === 'optimize') drawOptimize($('view'));
+  }
+}
+
+function fpsPanel() {
+  const f = tune.fps, all = tune.measures;
+  if (measuring())
+    return el('div', { className: 'panel fps' }, el('h2', { id: 'fps-now', textContent: fpsNow(f) }), el('p', { textContent: 'Jogue normalmente e não troque de janela. O resultado aparece aqui.' }));
+  const error = f && f.Stage === 'erro' && el('p', { className: 'alert', textContent: f.Error });
+  if (!all.length)
+    return el('div', { className: 'panel fps' }, error, el('p', { textContent: 'Meça um jogo agora, ligue os ajustes e meça de novo. Assim você vê o que mudou no seu PC, e não em um vídeo.' }));
+
+  const now = all[all.length - 1];
+  const before = all.filter(m => m !== now && m.Game === now.Game && m.Tweaks !== now.Tweaks).pop();
+  const fps = v => v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+  const change = (a, b) => { const p = Math.round((b / a - 1) * 100); return (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + '%'; };
+  const line = (m, name) => el('tr', {}, el('th', { scope: 'row' }, name, el('small', { textContent: (m.Tweaks ? plural(m.Tweaks, 'ajuste ligado', 'ajustes ligados') : 'Nenhum ajuste ligado') + ', ' + new Date(m.When).toLocaleDateString('pt-BR') })),
+    el('td', { textContent: fps(m.Average) }), el('td', { textContent: fps(m.Low1) }));
+  const small = before && Math.abs(now.Average / before.Average - 1) <= .03 && Math.abs(now.Low1 / before.Low1 - 1) <= .03;
+  return el('div', { className: 'panel fps' }, error, el('h2', { textContent: now.Game }),
+    el('table', {}, el('thead', {}, el('tr', {}, el('td', {}), el('th', { scope: 'col', textContent: 'FPS médio' }), el('th', { scope: 'col', textContent: 'Nas piores quedas' }))),
+      el('tbody', {}, before && line(before, 'Antes'), line(now, 'Agora'),
+        before && el('tr', { className: 'change' }, el('th', { scope: 'row', textContent: 'Diferença' }), el('td', { textContent: change(before.Average, now.Average) }), el('td', { textContent: change(before.Low1, now.Low1) })))),
+    el('p', { textContent: !before ? 'Agora mude os ajustes e meça de novo, no mesmo lugar do jogo.'
+      : small ? 'Até 3% é a variação normal entre duas partidas. Na prática, ficou igual.' : 'Para ter certeza, meça de novo no mesmo lugar do jogo.' }));
+}
+
+const fpsNow = f => f.Stage === 'medindo' ? 'Medindo ' + f.Game + ', faltam ' + plural(f.Left, 'segundo', 'segundos') : 'Esperando você abrir o jogo';
+
+async function measure(admin) {
+  const ok = admin
+    ? await ask('Medir com permissão?', 'Continuar', el('p', { textContent: 'Neste PC, o Windows só deixa contar os quadros com permissão de administrador. Ela vale só para esta medição.' }))
+    : await ask('Medir o FPS de um jogo', 'Começar', el('p', { textContent: 'Depois de começar, você tem 2 minutos para ir ao jogo. Jogue 1 minuto sem trocar de janela.' }),
+      el('p', { textContent: 'Para comparar, use sempre o mesmo lugar do jogo. O Limpeza só conta os quadros que o Windows recebe e não entra no jogo. Funciona com jogos em DirectX.' }));
+  if (!ok) return;
+  const r = await api('POST', 'fps', { admin });
+  if (r.error) throw new Error(r.error);
+  await followFps();
+}
+
+async function stopFps() {
+  await api('POST', 'fps-stop');
+  tune.fps = null;
+  drawOptimize($('view'));
+}
+
+let followingFps = false;
+async function followFps() {
+  if (followingFps) return;
+  followingFps = true;
+  try {
+    for (;;) {
+      const r = await api('GET', 'fps');
+      const was = measuring();
+      tune.fps = r.fps;
+      tune.measures = r.measures;
+      const title = $('fps-now');
+      if (measuring() && title) title.textContent = fpsNow(r.fps);
+      else if (tab === 'optimize' && (measuring() || was)) drawOptimize($('view'));
+      if (!measuring()) break;
+      await wait(1000);
+    }
+  } finally { followingFps = false; }
+  const f = tune.fps;
+  if (f && f.Denied) await measure(true);
+  else if (f && f.Stage === 'pronto' && tab !== 'optimize') toast('Medição pronta: ' + Math.round(f.Average) + ' FPS em ' + f.Game + '.');
+}
+
 // ---------- navegação ----------
 
-const VIEWS = { home: homeView, junk: junkView, files: filesView, dups: dupsView, projects: projectsView, programs: programsView, explore: exploreView, history: historyView };
+const VIEWS = { home: homeView, junk: junkView, optimize: optimizeView, files: filesView, dups: dupsView, projects: projectsView, programs: programsView, explore: exploreView, history: historyView };
 
 async function show(name, keep) {
   const changed = tab !== name;
@@ -646,6 +859,10 @@ async function show(name, keep) {
   for (const b of $('tabs').children) b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   amounts();
   showSelection();
+  const waiting = scanningNow && name !== 'optimize';
+  $('scanning').hidden = !waiting;
+  $('view').hidden = waiting;
+  if (waiting) return;
   try { await VIEWS[name]($('view')); } catch (e) { fail(e); }
 }
 
@@ -665,7 +882,7 @@ $('theme').onclick = () => {
   setTheme(theme);
   api('POST', 'theme', { theme }).catch(fail);
 };
-const rescan = async () => { try { await api('POST', 'scan'); await watch(); } catch (e) { fail(e); } };
+const rescan = async () => { try { await api('POST', 'scan'); tab = 'home'; await watch(); } catch (e) { fail(e); } };
 $('rescan').onclick = rescan;
 $('scan-retry').onclick = rescan;
 $('recycle').onclick = () => recycle().catch(fail);

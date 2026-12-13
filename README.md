@@ -4,7 +4,7 @@
 
 # Limpeza
 
-**Veja o que está enchendo o seu disco e libere espaço sem medo.**
+**Libere espaço no disco e deixe o PC mais leve para jogar, sem medo.**
 
 ![Windows](https://img.shields.io/badge/Windows-10%20e%2011-087f7b?style=flat-square)
 ![C#](https://img.shields.io/badge/C%23-.NET%20Framework%204-087f7b?style=flat-square)
@@ -23,7 +23,7 @@
 
 <br>
 
-A Limpeza é um programa para Windows que varre o disco toda vez que abre e mostra, em português claro, para onde foi o espaço. Ela separa o que pode sair sem risco do que só você pode decidir, e nunca apaga nada sem confirmação.
+A Limpeza é um programa para Windows que varre o disco toda vez que abre e mostra, em português claro, para onde foi o espaço. Ela separa o que pode sair sem risco do que só você pode decidir, e nunca apaga nada sem confirmação. Na tela **Otimizar**, faz de graça o que os pacotes de otimização cobram, só com o que foi medido, e com botão de desfazer.
 
 ## O que ela faz
 
@@ -31,6 +31,7 @@ A Limpeza é um programa para Windows que varre o disco toda vez que abre e most
 |---|---|
 | **Início** | Mostra o espaço livre, o que ocupa o disco e o que fazer primeiro |
 | **Limpar lixo** | Apaga temporários, versões antigas do Roblox e caches de navegadores, Discord, Steam, Spotify, VS Code, vídeo e ferramentas de programação |
+| **Otimizar** | Diz o que segura o desempenho do PC, liga ajustes para jogos e Windows, controla o que abre junto e mede o FPS antes e depois |
 | **Arquivos grandes** | Lista seus arquivos com mais de 100 MB |
 | **Duplicados** | Acha arquivos idênticos e marca só as cópias extras |
 | **Projetos parados** | Encontra projetos de programação sem mudanças há mais de 60 dias e apaga só `node_modules` e `.next` |
@@ -54,6 +55,20 @@ A Limpeza é um programa para Windows que varre o disco toda vez que abre e most
 <br><b>Explorar pastas</b>
 </div>
 
+## Otimizar
+
+<div align="center">
+<img src="docs/imagens/otimizar.png" width="860" alt="Tela Otimizar, com o diagnóstico do PC, a comparação de FPS e os ajustes">
+</div>
+
+- **Primeiro, o que pesa mais.** Avisa quando a memória está abaixo da velocidade vendida, quando o monitor não está na taxa máxima, quando há um pente só, quando o driver está velho ou quando o cabo está na placa-mãe.
+- **Cada ajuste diz quanto rende.** Inclusive quando a resposta é "quase nada". Somados, os ajustes do Windows renderam cerca de 8% em [um teste independente](https://www.youtube.com/watch?v=QWzail3qsX0), e não os 500% dos anúncios.
+- **Tudo pode ser desfeito.** O valor de antes fica guardado em `dados/ajustes.json`, antes de qualquer mudança. Desfazer devolve exatamente o que estava lá, sem mexer no que você mudou depois.
+- **Percebe quando o Windows volta atrás.** Se uma atualização desfizer um ajuste, a tela inicial avisa.
+- **Você confere no seu PC.** Meça o FPS de um jogo em DirectX, ligue os ajustes e meça de novo. O programa só conta os quadros que o Windows recebe e não entra no jogo.
+
+O que ele não faz, de propósito: desligar antivírus, integridade da memória ou atualizações, apagar registros do Windows, mexer na memória virtual e vender ajuste de "ping". Ou não rendeu nada quando alguém mediu, ou deixa o PC menos seguro.
+
 ## Segurança
 
 - **Sempre pergunta antes.** A confirmação mostra o que vai sair.
@@ -61,6 +76,7 @@ A Limpeza é um programa para Windows que varre o disco toda vez que abre e most
 - **O que é do sistema fica trancado.** Na dúvida, o programa trata a pasta como "não mexer".
 - **Seu código fica.** De um projeto parado saem só `node_modules` e `.next`. Com pnpm ou bun sai só `.next`, porque a `node_modules` deles é compartilhada e apagar não devolve o espaço.
 - **Uma cópia sempre fica.** Ele se recusa a apagar todas as cópias de um arquivo duplicado.
+- **Administrador só quando precisa.** Os ajustes que valem para o computador todo abrem o pedido do Windows, e só uma lista fechada de ajustes pode ser feita por ali.
 - **Nada sai do computador.** Sem conta, sem internet e sem coleta de dados.
 
 ## Como instalar
@@ -81,7 +97,7 @@ Isso cria o `Limpeza.exe` e um atalho na área de trabalho. Para deixar na barra
 O `Limpeza.exe` varre o disco e abre a interface em uma janela do Edge. Os dois conversam por um endereço que só existe dentro do seu computador (`127.0.0.1`), protegido por uma senha nova a cada abertura. Quando a janela fecha, o programa encerra.
 
 ```text
-src/      motor em C#: varredura, regras de segurança e limpeza
+src/      motor em C#: varredura, regras de segurança, limpeza e ajustes
 ui/       interface em HTML, CSS e JavaScript, embutida no executável
 tests/    testes automáticos
 logo.ps1  desenha a logo e o ícone
@@ -93,4 +109,4 @@ Para rodar os testes:
 powershell -ExecutionPolicy Bypass -File .\test.ps1
 ```
 
-Eles só apagam arquivos em pastas falsas, criadas na hora. Cada rodada deixa um arquivo minúsculo chamado `limpeza-teste.txt` na Lixeira, para provar que o envio funciona.
+Eles só apagam arquivos em pastas falsas, criadas na hora, e testam os ajustes em um pedaço falso do registro. Cada rodada deixa um arquivo minúsculo chamado `limpeza-teste.txt` na Lixeira, para provar que o envio funciona.

@@ -150,6 +150,37 @@ summary:hover { color: var(--ink); }
 .group { margin-bottom: 14px; }
 .group > header { display: flex; gap: 12px; align-items: center; padding: 10px 14px 4px; font-weight: 600; color: var(--muted); }
 
+/* ---------- otimizar ---------- */
+.slot.on { color: var(--accent); }
+.row.tweak { align-items: flex-start; padding-block: 12px; }
+.row.tweak > input, .row.tweak > .slot { margin-top: 9px; min-height: 22px; }
+.row.tweak > .button { align-self: center; }
+.row b { text-wrap: pretty; }
+.row small.gain { color: var(--ink); margin-top: 2px; }
+.row.warn .tile { background: color-mix(in srgb, var(--alert) 13%, var(--surface)); color: var(--alert); }
+.row small.wrap { max-width: 82ch; }
+input.switch { width: 44px; height: 26px; border-radius: 13px; position: relative; display: block; transition: background .15s; }
+input.switch::after, input.switch:checked::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--muted); transition: transform .15s;
+}
+input.switch:checked::after { background: var(--on-accent); transform: translateX(18px); }
+.after { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.fps { padding: 22px 24px; }
+.fps p { color: var(--muted); max-width: 70ch; }
+.fps p.alert { color: var(--alert); font-weight: 600; margin-bottom: 8px; }
+.fps table { border-collapse: collapse; margin: 14px 0; font-variant-numeric: tabular-nums; }
+.fps th { text-align: left; font-weight: 600; padding: 7px 48px 7px 0; }
+.fps th small { display: block; font-weight: 400; font-size: 13.5px; color: var(--muted); }
+.fps thead th { color: var(--muted); font-size: 13.5px; padding-block: 0 2px; }
+.fps td { font-size: 22px; font-weight: 650; padding-right: 48px; }
+.fps .change td { color: var(--accent); }
+.myths { margin-top: 28px; }
+.myths .panel { margin-top: 12px; padding: 12px 24px 20px; }
+.myths p { margin-top: 10px; color: var(--muted); max-width: 82ch; }
+.myths b { color: var(--ink); font-weight: 600; }
+.bullets { margin-top: 12px; padding-left: 20px; list-style: disc; }
+
 /* ---------- andamento ---------- */
 .scanning, .progress { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }
 .scanning { height: 100%; }

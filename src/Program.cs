@@ -12,6 +12,14 @@ namespace Limpeza
         [STAThread]
         static void Main(string[] args)
         {
+            // Cópia com permissão de administrador: cumpre uma ordem da lista fechada e sai.
+            if (args.Length > 0 && args[0] == "--admin")
+            {
+                string order = string.Join(" ", args.Skip(1));
+                Environment.ExitCode = Tuning.IsMeasure(order) ? Tuning.MeasureFor(order) : Tweaks.Admin(Env.Real(), order) ? 0 : 1;
+                return;
+            }
+
             var app = new App(Env.Real());
             var bytes = new byte[24];
             using (var random = new RNGCryptoServiceProvider()) random.GetBytes(bytes);
